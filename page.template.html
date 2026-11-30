@@ -1,0 +1,781 @@
+<title>Campaign SQL Drills</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans+Condensed:wght@500;600&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* Layout: an analyst's workbench. Question rail | brief, editor, results | table reference */
+:root {
+  --paper: #f2f5f4;
+  --surface: #ffffff;
+  --sunken: #e8eeed;
+  --ink: #132120;
+  --ink-2: #4a5b59;
+  --ink-3: #6c7d7b;
+  --line: #d4dfdd;
+  --accent: #1f6f68;
+  --accent-soft: #dbebe8;
+  --on-accent: #ffffff;
+  --good: #1b7a45;
+  --good-soft: #e0f1e6;
+  --warn: #946000;
+  --warn-soft: #f7ebd2;
+  --bad: #b3261e;
+  --bad-soft: #f8e1de;
+  --font-text: "IBM Plex Sans", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  --font-head: "IBM Plex Sans Condensed", "IBM Plex Sans", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, "PingFang SC", monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #0e1514; --surface: #141e1d; --sunken: #1a2625; --ink: #e1eae8; --ink-2: #a2b2b0; --ink-3: #7d8e8c;
+    --line: #263433; --accent: #5fb5aa; --accent-soft: #182f2c; --on-accent: #07110f;
+    --good: #62c98b; --good-soft: #14291c; --warn: #e2a948; --warn-soft: #2b2211; --bad: #f08a80; --bad-soft: #2e1715;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #0e1514; --surface: #141e1d; --sunken: #1a2625; --ink: #e1eae8; --ink-2: #a2b2b0; --ink-3: #7d8e8c;
+  --line: #263433; --accent: #5fb5aa; --accent-soft: #182f2c; --on-accent: #07110f;
+  --good: #62c98b; --good-soft: #14291c; --warn: #e2a948; --warn-soft: #2b2211; --bad: #f08a80; --bad-soft: #2e1715;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body { background: var(--paper); color: var(--ink); font: 400 15px/1.65 var(--font-text); }
+code, pre, textarea { font-family: var(--font-mono); }
+p { margin: 0; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.app {
+  max-width: 1480px; margin: 0 auto; display: grid; gap: 22px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 26px 56px;
+}
+
+/* header */
+.top { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 28px;
+  padding-bottom: 20px; border-bottom: 1px solid var(--line); }
+.top > div { min-width: 0; }
+.eyebrow { font: 500 12px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font: 600 clamp(30px, 4.4vw, 44px)/1.05 var(--font-head); margin: 8px 0 10px; letter-spacing: -.01em; text-wrap: balance; }
+.lede { color: var(--ink-2); max-width: 64ch; }
+.meters { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); font-size: 13px; color: var(--ink-2); }
+.pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--ink-3); flex: none; }
+.pill[data-state="loading"] .dot { animation: pulse 1.2s ease-in-out infinite; }
+.pill[data-state="ready"] .dot { background: var(--good); }
+.pill[data-state="error"] { color: var(--bad); border-color: var(--bad); }
+.pill[data-state="error"] .dot { background: var(--bad); }
+@keyframes pulse { 50% { opacity: .3; } }
+.timer { display: inline-flex; align-items: center; gap: 6px; padding: 3px 4px 3px 12px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface); }
+.timer .val { font: 500 15px/1 var(--font-mono); font-variant-numeric: tabular-nums; min-width: 5ch; }
+.timer[data-state="run"] .val { color: var(--accent); }
+.timer[data-state="done"] .val { color: var(--bad); }
+
+/* buttons */
+.btn { font: 500 14px/1 var(--font-text); padding: 9px 14px; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--ink); cursor: pointer; white-space: nowrap; }
+.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.btn.primary:hover:not(:disabled) { color: var(--on-accent); filter: brightness(1.08); }
+.btn.small { font-size: 13px; padding: 6px 10px; }
+.btn.ghost { border-color: transparent; background: transparent; }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.link { font: inherit; color: var(--accent); background: none; border: 0; padding: 0; cursor: pointer; text-decoration: underline; }
+kbd { font: 12px/1 var(--font-mono); padding: 2px 5px; border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; color: var(--ink-2); }
+
+/* workbench grid */
+.work { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 880px) {
+  .work { grid-template-columns: 220px minmax(0, 1fr); }
+  .rail { position: sticky; top: calc(16px + env(safe-area-inset-top, 0px)); }
+  .ref { grid-column: 2; }
+}
+@media (min-width: 1320px) {
+  .work { grid-template-columns: 220px minmax(0, 1fr) 360px; }
+  .ref { grid-column: 3; grid-row: 1; position: sticky; top: calc(16px + env(safe-area-inset-top, 0px));
+    max-height: calc(100vh - 32px); overflow-y: auto; }
+}
+
+/* question rail */
+.rail h2, .ref > h2 { font: 500 12px/1.4 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); margin: 0 0 10px; }
+.rail ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.q-link { display: grid; grid-template-columns: 26px minmax(0, 1fr) auto 14px; align-items: center; gap: 8px;
+  padding: 8px 10px; border-radius: 6px; color: var(--ink); text-decoration: none; font-size: 14px; }
+.q-link:hover { background: var(--sunken); }
+.q-link[aria-current="page"] { background: var(--accent-soft); }
+.q-link[aria-current="page"] .num { color: var(--accent); }
+.q-link .num { font: 500 12px/1 var(--font-mono); color: var(--ink-3); font-variant-numeric: tabular-nums; }
+.q-link .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st { font: 600 13px/1 var(--font-mono); text-align: center; }
+.st[data-st="pass"]::before { content: "✓"; color: var(--good); }
+.st[data-st="tried"]::before { content: "•"; color: var(--warn); }
+.legend { margin-top: 12px; font-size: 12px; color: var(--ink-3); display: grid; gap: 4px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+@media (max-width: 879px) {
+  .rail ol { display: flex; overflow-x: auto; gap: 6px; padding-bottom: 6px; }
+  .rail li { flex: none; }
+  .q-link { grid-template-columns: auto auto; gap: 6px; border: 1px solid var(--line); background: var(--surface); padding: 8px 12px; }
+  .q-link .name, .q-link .lvl { display: none; }
+  .legend { display: none; }
+}
+
+/* difficulty dots: filled count = level */
+.lvl { display: inline-flex; gap: 3px; }
+.lvl i { width: 6px; height: 6px; border-radius: 50%; background: var(--line); }
+.lvl[data-l="1"] i:nth-child(-n+1), .lvl[data-l="2"] i:nth-child(-n+2), .lvl[data-l="3"] i:nth-child(-n+3) { background: var(--accent); }
+
+/* brief */
+.panel { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; padding: 24px clamp(16px, 3vw, 30px); min-width: 0; }
+.brief { display: grid; gap: 18px; }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; font-size: 13px; color: var(--ink-2); }
+.meta .q-num { font: 500 13px/1 var(--font-mono); color: var(--accent); }
+.level { display: inline-flex; align-items: center; gap: 6px; }
+.tag { font: 12px/1 var(--font-mono); padding: 4px 8px; border-radius: 4px; background: var(--sunken); color: var(--ink-2); }
+h2.title { font: 600 clamp(24px, 3vw, 30px)/1.15 var(--font-head); margin: -6px 0 0; text-wrap: balance; }
+.scene { color: var(--ink-2); max-width: 68ch; }
+.task { background: var(--sunken); border-radius: 8px; padding: 14px 16px; display: grid; gap: 10px; }
+.label { font: 500 11px/1.3 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-3); }
+.task p { max-width: 72ch; }
+.en { color: var(--ink-2); font-style: italic; border-left: 2px solid var(--line); padding-left: 12px; max-width: 72ch; }
+.spec { display: grid; gap: 8px; }
+.cols { display: flex; flex-wrap: wrap; gap: 6px; }
+.cols code { font-size: 13px; padding: 3px 8px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
+.order { font-size: 14px; color: var(--ink-2); }
+p code, li code, .note code, .hint-text code { font-size: .9em; padding: 1px 5px; border-radius: 4px; background: var(--sunken); color: var(--ink); overflow-wrap: anywhere; }
+.task p code { background: var(--surface); }
+
+/* editor */
+.editor-wrap { display: grid; gap: 10px; }
+.editor-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+.editor-head .keys { font-size: 12px; color: var(--ink-3); display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
+textarea { width: 100%; resize: vertical; font-size: 14px; line-height: 1.6; background: var(--sunken); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 8px; padding: 14px 16px; tab-size: 2; }
+textarea:focus { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+#editor { min-height: 260px; }
+.toolbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.toolbar .spacer { flex: 1; }
+
+.verdict { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; padding: 12px 14px; border-radius: 8px;
+  border: 1px solid var(--line); background: var(--sunken); }
+.verdict .icon { width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; font: 600 14px/1 var(--font-mono);
+  background: var(--ink-3); color: var(--surface); }
+.verdict strong { display: block; font-weight: 600; }
+.verdict .detail { color: var(--ink-2); font-size: 14px; overflow-wrap: anywhere; }
+.verdict[data-kind="pass"] { border-color: var(--good); background: var(--good-soft); }
+.verdict[data-kind="pass"] .icon { background: var(--good); }
+.verdict[data-kind="warn"] { border-color: var(--warn); background: var(--warn-soft); }
+.verdict[data-kind="warn"] .icon { background: var(--warn); }
+.verdict[data-kind="fail"], .verdict[data-kind="error"] { border-color: var(--bad); background: var(--bad-soft); }
+.verdict[data-kind="fail"] .icon, .verdict[data-kind="error"] .icon { background: var(--bad); }
+.verdict pre { margin: 6px 0 0; white-space: pre-wrap; font-size: 13px; color: var(--ink-2); }
+
+.result-meta { font-size: 13px; color: var(--ink-3); }
+.grid-wrap { overflow: auto; max-height: 380px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
+table.data { border-collapse: collapse; font: 13px/1.4 var(--font-mono); min-width: 100%; width: max-content; }
+table.data th { position: sticky; top: 0; background: var(--sunken); text-align: left; font-weight: 500; color: var(--ink-2); }
+table.data th, table.data td { padding: 7px 14px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.data tr:last-child td { border-bottom: 0; }
+table.data td.n { text-align: right; font-variant-numeric: tabular-nums; }
+.null { color: var(--ink-3); font-style: italic; }
+.muted { color: var(--ink-3); font-size: 14px; }
+
+.hints { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.hints li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 10px; padding: 10px 14px; border-radius: 8px;
+  background: var(--warn-soft); font-size: 14px; }
+.hint-n { font: 500 12px/1.9 var(--font-mono); color: var(--warn); white-space: nowrap; }
+
+/* answer */
+.answer { display: grid; gap: 18px; padding-top: 18px; border-top: 1px dashed var(--line); }
+.answer h3, .extras h3 { font: 600 17px/1.3 var(--font-head); margin: 0; }
+.answer section { display: grid; gap: 10px; min-width: 0; }
+.answer-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+pre.sql { margin: 0; background: var(--sunken); padding: 14px 16px; border-radius: 8px; overflow-x: auto; font-size: 13.5px; line-height: 1.6; }
+.k { color: var(--accent); font-weight: 500; }
+.s { color: var(--warn); }
+.c { color: var(--ink-3); font-style: italic; }
+ul.points { margin: 0; padding-left: 20px; display: grid; gap: 6px; max-width: 72ch; }
+.follow { display: grid; gap: 8px; }
+.follow details { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+.follow summary { cursor: pointer; font-weight: 500; }
+.follow details p { margin-top: 8px; color: var(--ink-2); max-width: 70ch; }
+
+.pager { display: flex; justify-content: space-between; gap: 8px; }
+
+/* reference */
+.ref { display: grid; gap: 14px; align-content: start; }
+.ref .intro { font-size: 13px; color: var(--ink-2); }
+.tbl { border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px 14px; display: grid; gap: 8px; }
+.tbl h3 { margin: 0; display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 14px; }
+.tbl h3 code { font-weight: 500; color: var(--accent); }
+.tbl h3 span { font: 12px/1 var(--font-mono); color: var(--ink-3); font-weight: 400; }
+.tbl > p { font-size: 13px; color: var(--ink-2); }
+.col-list { display: grid; gap: 4px; }
+.col { display: grid; grid-template-columns: minmax(0, auto) auto; column-gap: 8px; font-size: 13px; }
+.col code { font-size: 12.5px; }
+.col .ty { font: 11px/1.9 var(--font-mono); color: var(--ink-3); justify-self: end; }
+.col .note { grid-column: 1 / -1; color: var(--ink-3); font-size: 12.5px; line-height: 1.5; margin-bottom: 4px; }
+.col .note code { font-size: 11.5px; }
+.sandbox { display: grid; gap: 8px; }
+#sb-editor { min-height: 110px; font-size: 13px; }
+.sandbox .grid-wrap { max-height: 260px; }
+
+/* extras */
+.extras { display: grid; gap: 22px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 980px) { .extras { grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); } }
+.extras .panel { display: grid; gap: 14px; align-content: start; }
+.dialect { overflow-x: auto; }
+.dialect table { border-collapse: collapse; font-size: 13px; width: max-content; min-width: 100%; }
+.dialect th, .dialect td { padding: 8px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.dialect th { font: 500 12px/1.4 var(--font-mono); color: var(--ink-3); }
+.dialect td code { font-size: 12.5px; background: none; padding: 0; }
+.dialect td:first-child { font-weight: 500; white-space: nowrap; }
+ol.tips { margin: 0; padding-left: 22px; display: grid; gap: 8px; }
+footer { font-size: 13px; color: var(--ink-3); }
+
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; scroll-behavior: auto !important; } }
+</style>
+
+<div class="app">
+  <header class="top">
+    <div>
+      <div class="eyebrow">Campaign Analyst · SQL 面试练习</div>
+      <h1>Campaign SQL Drills</h1>
+      <p class="lede">10 道营销分析 SQL 题，从选客、漏斗、转化率到 uplift、归因和成本。数据是一家虚构的新加坡银行在 2026 年做的 6 个营销活动。SQL 直接在浏览器里运行，语法是 SQLite，写完可以自动检查答案。</p>
+    </div>
+    <div class="meters">
+      <span class="pill" id="engine" data-state="loading" role="status"><span class="dot"></span><span id="engine-text">正在加载 SQL 引擎…</span></span>
+      <span class="pill" id="progress">已通过 0 / 10</span>
+      <span class="timer" id="timer" data-state="idle">
+        <span class="val" id="timer-val" aria-label="剩余时间">20:00</span>
+        <button class="btn small ghost" id="timer-btn" type="button">开始 20 分钟模拟</button>
+        <button class="btn small ghost" id="timer-reset" type="button" aria-label="重置计时">重置</button>
+      </span>
+    </div>
+  </header>
+
+  <div class="work">
+    <nav class="rail" aria-label="题目列表">
+      <h2>题目</h2>
+      <ol id="rail-list"></ol>
+      <div class="legend">
+        <span><span class="lvl" data-l="1"><i></i><i></i><i></i></span>基础</span>
+        <span><span class="lvl" data-l="2"><i></i><i></i><i></i></span>进阶</span>
+        <span><span class="lvl" data-l="3"><i></i><i></i><i></i></span>高级</span>
+      </div>
+    </nav>
+
+    <main class="panel brief" id="brief">
+      <div class="meta">
+        <span class="q-num" id="q-num">第 1 题</span>
+        <span class="level" id="q-level"></span>
+        <span id="q-tags" style="display:flex;flex-wrap:wrap;gap:6px"></span>
+      </div>
+      <h2 class="title" id="q-title"></h2>
+      <p class="scene" id="q-scene"></p>
+      <div class="task">
+        <span class="label">任务</span>
+        <p id="q-task"></p>
+        <p class="en" id="q-en"></p>
+      </div>
+      <div class="spec">
+        <span class="label">输出列（按这个顺序）</span>
+        <div class="cols" id="q-cols"></div>
+        <span class="order" id="q-order"></span>
+      </div>
+
+      <div class="editor-wrap">
+        <div class="editor-head">
+          <label class="label" for="editor">你的 SQL</label>
+          <span class="keys"><kbd>⌘</kbd>/<kbd>Ctrl</kbd> + <kbd>Enter</kbd> 运行，再加 <kbd>Shift</kbd> 检查</span>
+        </div>
+        <textarea id="editor" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="SELECT …"></textarea>
+        <div class="toolbar">
+          <button class="btn primary" id="btn-check" type="button" disabled>检查答案</button>
+          <button class="btn" id="btn-run" type="button" disabled>只运行</button>
+          <button class="btn" id="btn-hint" type="button">提示 1/2</button>
+          <span class="spacer"></span>
+          <button class="btn ghost" id="btn-clear" type="button">清空</button>
+          <button class="btn" id="btn-answer" type="button" aria-expanded="false" aria-controls="answer">看参考答案</button>
+        </div>
+      </div>
+
+      <ul class="hints" id="hints" hidden></ul>
+      <div class="verdict" id="verdict" role="status" aria-live="polite" hidden>
+        <span class="icon" id="verdict-icon">✓</span>
+        <div><strong id="verdict-title"></strong><div class="detail" id="verdict-detail"></div></div>
+      </div>
+      <div>
+        <div class="result-meta" id="result-meta"></div>
+        <div id="result"></div>
+      </div>
+
+      <div class="answer" id="answer" hidden>
+        <section>
+          <div class="answer-head">
+            <h3>参考答案</h3>
+            <button class="btn small" id="btn-copy" type="button">复制 SQL</button>
+          </div>
+          <pre class="sql" id="ans-sql"></pre>
+        </section>
+        <section>
+          <h3>预期结果</h3>
+          <div id="ans-expected"></div>
+        </section>
+        <section>
+          <h3>讲解和易错点</h3>
+          <ul class="points" id="ans-points"></ul>
+        </section>
+        <section>
+          <h3>面试官可能追问</h3>
+          <div class="follow" id="ans-follow"></div>
+        </section>
+      </div>
+
+      <div class="pager">
+        <button class="btn" id="prev" type="button">← 上一题</button>
+        <button class="btn" id="next" type="button">下一题 →</button>
+      </div>
+    </main>
+
+    <aside class="ref" aria-label="数据表说明">
+      <h2>数据表</h2>
+      <p class="intro">6 张表通过 <code>customer_id</code> 和 <code>campaign_id</code> 关联。日期都是 <code>YYYY-MM-DD</code> 格式的文本，可以直接比较大小。数据全部是虚构的。</p>
+      <div id="tables" style="display:grid;gap:10px"></div>
+      <div class="tbl sandbox">
+        <h3><span style="font:600 14px/1.3 var(--font-text);color:var(--ink)">随手查询</span><span>不影响答题</span></h3>
+        <label class="label" for="sb-editor">先看看数据长什么样</label>
+        <textarea id="sb-editor" spellcheck="false" autocapitalize="off" autocomplete="off">SELECT * FROM campaigns;</textarea>
+        <div class="toolbar"><button class="btn small" id="sb-run" type="button" disabled>运行</button><span class="result-meta" id="sb-meta"></span></div>
+        <div id="sb-result"></div>
+      </div>
+    </aside>
+  </div>
+
+  <div class="extras">
+    <section class="panel">
+      <h3>不同数据库的写法对照</h3>
+      <p class="muted">这里的练习用 SQLite。面试开始前先问一句：「Which database are we using?」，然后按对应的写法改日期函数。</p>
+      <div class="dialect">
+        <table>
+          <thead><tr><th>操作</th><th>SQLite</th><th>MySQL</th><th>SQL Server</th><th>PostgreSQL</th><th>Oracle</th></tr></thead>
+          <tbody>
+            <tr><td>日期加 30 天</td><td><code>date(d, '+30 days')</code></td><td><code>DATE_ADD(d, INTERVAL 30 DAY)</code></td><td><code>DATEADD(day, 30, d)</code></td><td><code>d + INTERVAL '30 days'</code></td><td><code>d + 30</code></td></tr>
+            <tr><td>相差天数</td><td><code>julianday(a) - julianday(b)</code></td><td><code>DATEDIFF(a, b)</code></td><td><code>DATEDIFF(day, b, a)</code></td><td><code>a - b</code></td><td><code>a - b</code></td></tr>
+            <tr><td>取年月</td><td><code>strftime('%Y-%m', d)</code></td><td><code>DATE_FORMAT(d, '%Y-%m')</code></td><td><code>FORMAT(d, 'yyyy-MM')</code></td><td><code>TO_CHAR(d, 'YYYY-MM')</code></td><td><code>TO_CHAR(d, 'YYYY-MM')</code></td></tr>
+            <tr><td>只取前 10 行</td><td><code>LIMIT 10</code></td><td><code>LIMIT 10</code></td><td><code>SELECT TOP 10 …</code></td><td><code>LIMIT 10</code></td><td><code>FETCH FIRST 10 ROWS ONLY</code></td></tr>
+            <tr><td>整数相除</td><td>截掉小数</td><td>保留小数</td><td>截掉小数</td><td>截掉小数</td><td>保留小数</td></tr>
+            <tr><td>升序时 NULL</td><td>排在最前</td><td>排在最前</td><td>排在最前</td><td>排在最后</td><td>排在最后</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+    <section class="panel">
+      <h3>20 分钟现场做题的小建议</h3>
+      <ol class="tips">
+        <li>先用一句话复述题目，再确认口径：转化窗口多长、是否包含边界、按人还是按笔数。</li>
+        <li>先写出能跑的最简版本，再一层层加条件。用 CTE 把步骤分开，面试官更容易跟上。</li>
+        <li>边写边说思路，比如「这里用 LEFT JOIN，是为了保留没有转化的客户」。</li>
+        <li>写完自己验算：看行数是否合理，抽一两个客户核对明细。</li>
+        <li>卡住时说出你打算怎么查，比沉默更好。面试官常常会给提示。</li>
+      </ol>
+    </section>
+  </div>
+
+  <footer>练习数据是程序生成的虚构数据，不代表任何真实银行或客户。做题进度只保存在你这台设备的浏览器里。</footer>
+</div>
+
+<script>
+const QUESTIONS = __QUESTIONS__;
+const TABLES = __TABLES__;
+const SCHEMA_SQL = __SCHEMA__;
+const ENGINE_URL = "https://cdnjs.cloudflare.com/ajax/libs/sql.js/1.10.3/sql-asm.js";
+const LEVELS = { 1: "基础", 2: "进阶", 3: "高级" };
+const KEY = "campaign-sql-drills:v1";
+
+const el = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const inline = (s) => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>");
+
+function loadState() {
+  try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; }
+}
+const state = Object.assign({ drafts: {}, status: {} }, loadState());
+if (typeof state.drafts !== "object" || !state.drafts) state.drafts = {};
+if (typeof state.status !== "object" || !state.status) state.status = {};
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(() => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* storage unavailable */ } }, 250);
+}
+
+let db = null;
+const expected = {};
+let cur = QUESTIONS[0];
+let hintsShown = 0;
+let lastCleared = null;
+
+/* ---------- rendering ---------- */
+function renderRail() {
+  el("rail-list").innerHTML = QUESTIONS.map((q) => {
+    const st = state.status[q.id] || "";
+    const stLabel = st === "pass" ? "已通过" : st === "tried" ? "做过但未通过" : "未开始";
+    return `<li><a class="q-link" href="#q${q.id}"${q.id === cur.id ? ' aria-current="page"' : ""}>
+      <span class="num">${String(q.id).padStart(2, "0")}</span>
+      <span class="name">${esc(q.title)}</span>
+      <span class="lvl" data-l="${q.level}" title="难度：${LEVELS[q.level]}"><i></i><i></i><i></i></span>
+      <span class="st" data-st="${st}" role="img" aria-label="${stLabel}"></span></a></li>`;
+  }).join("");
+  const passed = QUESTIONS.filter((q) => state.status[q.id] === "pass").length;
+  el("progress").textContent = `已通过 ${passed} / ${QUESTIONS.length}`;
+}
+
+function show(id) {
+  const q = QUESTIONS.find((x) => x.id === id) || QUESTIONS[0];
+  cur = q;
+  hintsShown = 0;
+  lastCleared = null;
+  el("q-num").textContent = `第 ${q.id} 题`;
+  el("q-level").innerHTML = `<span class="lvl" data-l="${q.level}"><i></i><i></i><i></i></span>${LEVELS[q.level]}`;
+  el("q-tags").innerHTML = q.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join("");
+  el("q-title").textContent = q.title;
+  el("q-scene").innerHTML = inline(q.scene);
+  el("q-task").innerHTML = inline(q.task);
+  el("q-en").textContent = "“" + q.en + "”";
+  el("q-cols").innerHTML = q.output.map((c) => `<code>${esc(c)}</code>`).join("");
+  el("q-order").textContent = "排序：" + q.order;
+  el("editor").value = state.drafts[q.id] || "";
+  el("verdict").hidden = true;
+  el("result").innerHTML = "";
+  el("result-meta").textContent = "";
+  el("answer").hidden = true;
+  el("btn-answer").setAttribute("aria-expanded", "false");
+  el("btn-answer").textContent = "看参考答案";
+  el("prev").disabled = q.id === QUESTIONS[0].id;
+  el("next").disabled = q.id === QUESTIONS[QUESTIONS.length - 1].id;
+  renderHints();
+  renderAnswer();
+  renderRail();
+}
+
+function renderHints() {
+  const list = cur.hints.slice(0, hintsShown);
+  el("hints").innerHTML = list.map((h, i) => `<li><span class="hint-n">提示 ${i + 1}</span><span class="hint-text">${inline(h)}</span></li>`).join("");
+  el("hints").hidden = list.length === 0;
+  const b = el("btn-hint");
+  b.disabled = hintsShown >= cur.hints.length;
+  b.textContent = b.disabled ? "提示已全部显示" : `提示 ${hintsShown + 1}/${cur.hints.length}`;
+}
+
+function renderAnswer() {
+  el("ans-sql").innerHTML = highlight(cur.answer);
+  el("ans-points").innerHTML = cur.points.map((p) => `<li>${inline(p)}</li>`).join("");
+  el("ans-follow").innerHTML = cur.followups.map((f) => `<details><summary>${esc(f.q)}</summary><p>${inline(f.a)}</p></details>`).join("");
+  const exp = expected[cur.id];
+  el("ans-expected").innerHTML = exp ? tableHtml(exp) : '<p class="muted">SQL 引擎加载完成后，这里会显示预期结果。</p>';
+}
+
+const KW = new Set(("SELECT FROM WHERE JOIN LEFT INNER ON GROUP BY ORDER HAVING WITH AS CASE WHEN THEN ELSE END AND OR NOT " +
+  "EXISTS IN BETWEEN IS NULL DISTINCT COUNT SUM AVG MAX MIN ROUND COALESCE OVER PARTITION ROW_NUMBER LAG DESC ASC " +
+  "LIMIT CAST INTEGER DATE JULIANDAY").split(" "));
+function highlight(sql) {
+  return sql.replace(/('(?:[^']|'')*')|(--[^\n]*)|([A-Za-z_]+)|([^'A-Za-z_-]+|-)/g, (m, str, com, word) => {
+    if (str) return `<span class="s">${esc(str)}</span>`;
+    if (com) return `<span class="c">${esc(com)}</span>`;
+    if (word) return KW.has(word.toUpperCase()) ? `<span class="k">${esc(word)}</span>` : esc(word);
+    return esc(m);
+  });
+}
+
+function fmt(v) {
+  if (v === null || v === undefined) return '<span class="null">NULL</span>';
+  if (typeof v === "number") return Number.isInteger(v) ? String(v) : String(Number(v.toFixed(6)));
+  return esc(v);
+}
+function tableHtml(r, max = 200) {
+  if (!r.columns.length) return '<p class="muted">这段 SQL 没有返回结果集。</p>';
+  const head = r.columns.map((c) => `<th scope="col">${esc(c)}</th>`).join("");
+  const rows = r.values.slice(0, max);
+  const body = rows.length
+    ? rows.map((row) => `<tr>${row.map((v) => `<td${typeof v === "number" ? ' class="n"' : ""}>${fmt(v)}</td>`).join("")}</tr>`).join("")
+    : `<tr><td colspan="${r.columns.length}" class="muted">0 行</td></tr>`;
+  const more = r.values.length > max ? `<p class="muted">只显示前 ${max} 行，共 ${r.values.length} 行。</p>` : "";
+  return `<div class="grid-wrap"><table class="data"><thead><tr>${head}</tr></thead><tbody>${body}</tbody></table></div>${more}`;
+}
+
+/* ---------- running SQL ---------- */
+function runSql(sql) {
+  const t0 = performance.now();
+  let out = null;
+  if (typeof db.iterateStatements === "function") {
+    for (const stmt of db.iterateStatements(sql)) {
+      const columns = stmt.getColumnNames();
+      const values = [];
+      while (stmt.step()) values.push(stmt.get());
+      stmt.free();
+      if (columns.length) out = { columns, values };
+    }
+  } else {
+    const res = db.exec(sql);
+    if (res.length) out = res[res.length - 1];
+  }
+  return Object.assign({ columns: [], values: [] }, out, { ms: performance.now() - t0 });
+}
+
+function explain(msg) {
+  const tips = [
+    [/no such column: (\S+)/, (m) => `找不到列 ${m[1]}。检查拼写，或者确认这一列属于哪张表、表别名有没有写对。`],
+    [/no such table: (\S+)/, (m) => `找不到表 ${m[1]}。右侧「数据表」里有所有表名。`],
+    [/ambiguous column name: (\S+)/, (m) => `${m[1]} 在多张表里都有，需要加表别名，比如 t.${m[1].split(".").pop()}。`],
+    [/misuse of (window|aggregate) function/, () => "窗口函数或聚合函数用错了位置，比如写在了 WHERE 里。先放进 CTE 或子查询，再在外层筛选。"],
+    [/syntax error/, () => "语法错误：检查逗号、括号、引号和关键字的顺序。"],
+    [/incomplete input/, () => "语句不完整：可能少了右括号或者结尾。"],
+  ];
+  for (const [re, f] of tips) { const m = re.exec(msg); if (m) return f(m); }
+  return "按报错信息检查对应的位置。";
+}
+
+function num(v) { return typeof v === "number" ? v : (typeof v === "string" && v.trim() !== "" && !isNaN(Number(v)) ? Number(v) : null); }
+function sameCell(a, b) {
+  if (a === null || b === null) return a === b;
+  const na = num(a), nb = num(b);
+  if (na !== null && nb !== null && (typeof a === "number" || typeof b === "number")) {
+    return Math.abs(na - nb) <= Math.max(6e-4, Math.abs(nb) * 1e-4);
+  }
+  return String(a).trim() === String(b).trim();
+}
+const sameRow = (r, e) => r.length === e.length && r.every((v, i) => sameCell(v, e[i]));
+const key = (row) => JSON.stringify(row.map((v) => (typeof v === "number" ? Math.round(v * 100) / 100 : v === null ? null : String(v).trim())));
+const rowText = (row) => "(" + row.map((v) => (v === null ? "NULL" : typeof v === "number" ? fmt(v) : String(v))).join(", ") + ")";
+
+function compare(r, exp) {
+  if (!r.columns.length) return ["fail", "没有结果", "这段 SQL 没有返回结果集。检查答案需要一个 SELECT 查询。"];
+  if (r.columns.length !== exp.columns.length) {
+    return ["fail", "列数不对", `要求 ${exp.columns.length} 列：${exp.columns.join(", ")}。你的结果有 ${r.columns.length} 列。`];
+  }
+  if (r.values.length !== exp.values.length) {
+    const tip = r.values.length < exp.values.length
+      ? "可能是 JOIN 丢掉了一部分记录，或者筛选条件太严。"
+      : "可能有重复记录，或者少了筛选、去重条件。";
+    return ["fail", "行数不对", `期望 ${exp.values.length} 行，你的结果有 ${r.values.length} 行。${tip}`];
+  }
+  const bad = r.values.findIndex((row, i) => !sameRow(row, exp.values[i]));
+  if (bad === -1) {
+    const renamed = r.columns.some((c, i) => c.toLowerCase() !== exp.columns[i].toLowerCase());
+    return ["pass", "通过", "结果和参考答案一致。" + (renamed ? "列名和要求的不完全一样，面试时最好按要求命名。" : "") + "打开参考答案，可以看讲解和面试追问。"];
+  }
+  const a = r.values.map(key).sort(), b = exp.values.map(key).sort();
+  if (a.every((k, i) => k === b[i])) return ["warn", "排序不对", `数据是对的，但顺序不符合要求：${cur.order}。`];
+  const col = exp.values[bad].findIndex((v, j) => !sameCell(r.values[bad][j], v));
+  return ["fail", "结果不对", `第 ${bad + 1} 行的 ${exp.columns[col]} 不一致。你的这一行是 ${rowText(r.values[bad])}。`];
+}
+
+function verdict(kind, title, detail, pre) {
+  const icons = { pass: "✓", warn: "!", fail: "✕", error: "✕", info: "i" };
+  el("verdict").dataset.kind = kind;
+  el("verdict-icon").textContent = icons[kind];
+  el("verdict-title").textContent = title;
+  el("verdict-detail").innerHTML = esc(detail) + (pre ? `<pre>${esc(pre)}</pre>` : "");
+  el("verdict").hidden = false;
+}
+
+function mark(st) {
+  if (st === "pass" || state.status[cur.id] !== "pass") state.status[cur.id] = st;
+  save();
+  renderRail();
+}
+
+function onRun(check) {
+  if (!db) return;
+  const sql = el("editor").value.trim();
+  if (!sql) { verdict("info", "先写一段 SQL", "在编辑器里写好查询，再运行或检查。"); return; }
+  let r;
+  try {
+    r = runSql(sql);
+  } catch (e) {
+    el("result").innerHTML = "";
+    el("result-meta").textContent = "";
+    verdict("error", "SQL 报错", explain(e.message), e.message);
+    if (check) mark("tried");
+    return;
+  }
+  el("result").innerHTML = tableHtml(r);
+  el("result-meta").textContent = r.columns.length ? `返回 ${r.values.length} 行 · ${r.ms < 1 ? "<1" : Math.round(r.ms)} ms` : "";
+  if (!check) { el("verdict").hidden = true; return; }
+  const [kind, title, detail] = compare(r, expected[cur.id]);
+  verdict(kind, title, detail);
+  mark(kind === "pass" ? "pass" : "tried");
+}
+
+/* ---------- engine ---------- */
+function setEngine(stateName, text) {
+  el("engine").dataset.state = stateName;
+  el("engine-text").textContent = text;
+}
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("SQL 引擎脚本下载失败"));
+    document.head.appendChild(s);
+  });
+}
+async function initEngine() {
+  try {
+    const dataPromise = fetch("data.json").then((res) => {
+      if (!res.ok) throw new Error(`练习数据加载失败（${res.status}）`);
+      return res.json();
+    });
+    await loadScript(ENGINE_URL);
+    const [SQL, data] = await Promise.all([window.initSqlJs(), dataPromise]);
+    db = new SQL.Database();
+    db.exec(SCHEMA_SQL);
+    db.exec("BEGIN");
+    for (const [name, t] of Object.entries(data)) {
+      const stmt = db.prepare(`INSERT INTO ${name} VALUES (${t.columns.map(() => "?").join(",")})`);
+      for (const row of t.rows) stmt.run(row);
+      stmt.free();
+    }
+    db.exec("COMMIT");
+    for (const q of QUESTIONS) expected[q.id] = runSql(q.answer);
+    ["btn-run", "btn-check", "sb-run"].forEach((id) => { el(id).disabled = false; });
+    document.querySelectorAll(".peek").forEach((b) => { b.disabled = false; });
+    setEngine("ready", "SQLite 已就绪");
+    renderAnswer();
+  } catch (e) {
+    setEngine("error", "无法运行 SQL：" + e.message + "。题目、提示和参考答案仍可查看。");
+  }
+}
+
+/* ---------- reference pane ---------- */
+function renderTables() {
+  el("tables").innerHTML = TABLES.map((t) => `<section class="tbl">
+    <h3><code>${t.name}</code><span>${t.rows} 行</span></h3>
+    <p>${inline(t.desc)}</p>
+    <div class="col-list">${t.columns.map(([n, ty, note]) => `<div class="col"><code>${n}</code><span class="ty">${ty}</span><span class="note">${inline(note)}</span></div>`).join("")}</div>
+    <div><button class="btn small peek" type="button" data-t="${t.name}" disabled>预览前 5 行</button></div>
+  </section>`).join("");
+}
+function runSandbox() {
+  if (!db) return;
+  try {
+    const r = runSql(el("sb-editor").value);
+    el("sb-result").innerHTML = tableHtml(r, 100);
+    el("sb-meta").textContent = r.columns.length ? `${r.values.length} 行` : "";
+  } catch (e) {
+    el("sb-result").innerHTML = `<p class="muted">报错：${esc(e.message)}</p>`;
+    el("sb-meta").textContent = "";
+  }
+}
+
+/* ---------- timer ---------- */
+const T = { total: 1200, left: 1200, id: null };
+function renderTimer() {
+  const m = Math.floor(T.left / 60), s = T.left % 60;
+  el("timer-val").textContent = `${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}`;
+  el("timer").dataset.state = T.left === 0 ? "done" : T.id ? "run" : "idle";
+  el("timer-btn").textContent = T.left === 0 ? "时间到 · 再来一次" : T.id ? "暂停" : T.left === T.total ? "开始 20 分钟模拟" : "继续";
+}
+function toggleTimer() {
+  if (T.id) { clearInterval(T.id); T.id = null; }
+  else {
+    if (T.left === 0) T.left = T.total;
+    T.id = setInterval(() => {
+      T.left = Math.max(0, T.left - 1);
+      if (T.left === 0) { clearInterval(T.id); T.id = null; }
+      renderTimer();
+    }, 1000);
+  }
+  renderTimer();
+}
+
+/* ---------- events ---------- */
+function route() {
+  const m = /^#q(\d+)$/.exec(location.hash);
+  const id = m ? Number(m[1]) : QUESTIONS[0].id;
+  show(QUESTIONS.some((q) => q.id === id) ? id : QUESTIONS[0].id);
+}
+window.addEventListener("hashchange", () => {
+  route();
+  const top = el("brief").getBoundingClientRect().top;
+  if (top < 0) el("brief").scrollIntoView({ block: "start" });
+});
+const go = (id) => { location.hash = "q" + id; };
+el("prev").addEventListener("click", () => go(cur.id - 1));
+el("next").addEventListener("click", () => go(cur.id + 1));
+el("btn-run").addEventListener("click", () => onRun(false));
+el("btn-check").addEventListener("click", () => onRun(true));
+el("btn-hint").addEventListener("click", () => { hintsShown = Math.min(cur.hints.length, hintsShown + 1); renderHints(); });
+el("btn-answer").addEventListener("click", () => {
+  const open = el("answer").hidden;
+  el("answer").hidden = !open;
+  el("btn-answer").setAttribute("aria-expanded", String(open));
+  el("btn-answer").textContent = open ? "收起参考答案" : "看参考答案";
+  if (open) el("answer").scrollIntoView({ block: "nearest" });
+});
+el("btn-copy").addEventListener("click", () => {
+  const b = el("btn-copy");
+  const done = (t) => { b.textContent = t; setTimeout(() => { b.textContent = "复制 SQL"; }, 1600); };
+  const fallback = () => {
+    const range = document.createRange();
+    range.selectNodeContents(el("ans-sql"));
+    const sel = window.getSelection(); sel.removeAllRanges(); sel.addRange(range);
+    done("已选中，按 ⌘/Ctrl + C 复制");
+  };
+  try { navigator.clipboard.writeText(cur.answer).then(() => done("已复制"), fallback); } catch (e) { fallback(); }
+});
+el("btn-clear").addEventListener("click", () => {
+  const ed = el("editor");
+  if (!ed.value) return;
+  lastCleared = ed.value;
+  ed.value = "";
+  state.drafts[cur.id] = "";
+  save();
+  el("result-meta").innerHTML = '已清空。<button class="link" id="undo-clear" type="button">撤销</button>';
+  el("undo-clear").addEventListener("click", () => {
+    ed.value = lastCleared || "";
+    state.drafts[cur.id] = ed.value;
+    save();
+    el("result-meta").textContent = "";
+    ed.focus();
+  });
+});
+
+const editor = el("editor");
+let escaped = false;
+editor.addEventListener("input", () => { state.drafts[cur.id] = editor.value; save(); });
+editor.addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); onRun(e.shiftKey); return; }
+  if (e.key === "Escape") { escaped = true; return; }
+  if (e.key === "Tab" && !e.shiftKey && !escaped) {
+    e.preventDefault();
+    editor.setRangeText("  ", editor.selectionStart, editor.selectionEnd, "end");
+    editor.dispatchEvent(new Event("input"));
+    return;
+  }
+  escaped = false;
+});
+el("sb-run").addEventListener("click", runSandbox);
+el("sb-editor").addEventListener("keydown", (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter") { e.preventDefault(); runSandbox(); }
+});
+el("tables").addEventListener("click", (e) => {
+  const b = e.target.closest(".peek");
+  if (!b) return;
+  el("sb-editor").value = `SELECT * FROM ${b.dataset.t} LIMIT 5;`;
+  runSandbox();
+  el("sb-editor").closest(".sandbox").scrollIntoView({ block: "nearest" });
+});
+el("timer-btn").addEventListener("click", toggleTimer);
+el("timer-reset").addEventListener("click", () => { clearInterval(T.id); T.id = null; T.left = T.total; renderTimer(); });
+
+renderTables();
+renderTimer();
+route();
+initEngine();
+</script>
