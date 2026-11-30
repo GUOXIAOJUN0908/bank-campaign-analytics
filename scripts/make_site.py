@@ -1,6 +1,6 @@
 """Assemble the GitHub Pages site in _site/: the drills page as index.html, plus data.json.
 
-    python3 build.py && python3 scripts/make_site.py
+    python3 build_drills.py && python3 scripts/make_site.py
 """
 import shutil
 from pathlib import Path
@@ -14,9 +14,9 @@ HEAD = """<!doctype html>
 <meta name="description" content="Ten campaign-analytics SQL drills that run in the browser on a fictional bank dataset.">
 """
 
-page = (ROOT / "campaign-sql-drills.html").read_text(encoding="utf-8")
+page = (ROOT / "drills" / "campaign-sql-drills.html").read_text(encoding="utf-8")
 SITE.mkdir(exist_ok=True)
 (SITE / "index.html").write_text(HEAD + page.rstrip() + "\n</html>\n", encoding="utf-8")
-shutil.copy(ROOT / "data.json", SITE / "data.json")
+shutil.copy(ROOT / "drills" / "data.json", SITE / "data.json")
 (SITE / ".nojekyll").write_text("")
 print(f"site ready in {SITE}: index.html, data.json")

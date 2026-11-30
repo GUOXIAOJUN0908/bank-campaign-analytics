@@ -21,10 +21,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Generate data and verify every reference answer
-        run: python build.py
-      - name: Committed data.json and page match a fresh build
-        run: git diff --exit-code -- data.json campaign-sql-drills.html
+          cache: pip
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+      - name: Run tests
+        run: pytest -q
+      - name: Build the SQL drills and verify every reference answer
+        run: python build_drills.py
+      - name: Run the analysis and regenerate the report
+        run: python -m analysis
+      - name: Committed data, drills and report match a fresh run
+        run: git diff --exit-code -- drills/data.json drills/campaign-sql-drills.html reports/campaign_report.md reports/results.json
       - name: Assemble the site
         run: python scripts/make_site.py
       - name: Check the page script parses

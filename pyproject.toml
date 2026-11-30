@@ -1,0 +1,9 @@
+[project]
+name = "bank-campaign-analytics"
+version = "1.0.0"
+description = "Campaign measurement for a simulated retail bank: SQL + Python incrementality analysis, report, and interactive SQL drills."
+requires-python = ">=3.9"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
